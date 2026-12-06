@@ -25,6 +25,7 @@ entries (prose in `msg`, no payload), so in-flight KV games keep rendering.
 | kind | payload | notes |
 |---|---|---|
 | `legacy` | — | migrated v1 prose line |
+| `mission.choose` | — | setup: a player kept one of their two Secret Missions (which one is never logged) |
 | `dice.roll` | `{ faces: DieFace[], count }` | start-of-turn roll (also solo/Rogue turns) |
 | `dice.reroll` | `{ dieIds: number[], free?: boolean, via?: 'cp25' }` | free/paid reroll; `via: 'cp25'` = ZALAX |
 | `dice.convert` | `{ spend: [id, id], target: id, face }` | the Converter |

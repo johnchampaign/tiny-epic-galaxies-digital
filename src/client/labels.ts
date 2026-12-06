@@ -61,6 +61,8 @@ export function actionLabel(a: Action, ships?: ShipLocation[], actor?: PlayerSta
       return 'Skip (take no target)';
     case 'nagatoMove':
       return a.label ?? `Move ship (${ship(a.shipIdx)}) → ${locLabel(a.dest)}`;
+    case 'chooseMission':
+      return 'Keep this Secret Mission';
     case 'endMoves':
       return 'Done moving';
     case 'rogueResolveDie':

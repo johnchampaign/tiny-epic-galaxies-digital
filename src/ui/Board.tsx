@@ -5,6 +5,7 @@ import {
   baseVp,
   finalScore,
   empire,
+  missionChooser,
   type Action,
   type DieFace,
   type GameState,
@@ -603,6 +604,40 @@ function ActionPanel({
     state.turn.pendingFollow?.sourcePlayer,
     state.turn.pendingFollow?.face,
   ]);
+
+  // Setup: each player keeps one of the two Secret Missions they were dealt.
+  const chooserId = missionChooser(state);
+  if (chooserId) {
+    const chooser = state.players.find((p) => p.id === chooserId)!;
+    const picks = legalActions.filter((a) => a.type === 'chooseMission');
+    if (!canAct || picks.length === 0) {
+      return (
+        <div className="action-panel waiting">
+          <h3>Secret Missions</h3>
+          <p className="muted">Waiting for {chooser.name} to choose a Secret Mission…</p>
+        </div>
+      );
+    }
+    return (
+      <div className="action-panel">
+        <h3>{chooser.name}: choose your Secret Mission</h3>
+        <p className="muted small">You were dealt two. Keep one — the other is discarded, and yours stays hidden from the other players until the game ends.</p>
+        <div className="mission-picks">
+          {picks.map((a) => {
+            if (a.type !== 'chooseMission') return null;
+            const m = chooser.missionOptions?.find((o) => o.id === a.missionId);
+            return (
+              <button key={a.missionId} className="act-btn mission-pick" onClick={() => onAction(a)}>
+                <strong>🎯 {m?.name ?? a.missionId}</strong>
+                <br />
+                {m?.objective}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
 
   if (!canAct) {
     return (

@@ -57,6 +57,10 @@ export interface PlayerState {
   ships: ShipLocation[]; // fixed length 4
   colonized: string[]; // planet ids slid under the galaxy mat
   mission?: SecretMission; // hidden from opponents
+  /** Setup step 8: the two Secret Missions this player was dealt and must pick
+   *  one of. Present only until they choose (then `mission` is set and this is
+   *  removed). Redacted to an empty array for other viewers. */
+  missionOptions?: SecretMission[];
   /** Dice to drop from this player's NEXT roll (ZENDICA's "you lose a die"). */
   diceMalus?: number;
 }
@@ -149,6 +153,8 @@ export interface GameState {
 
 /** The flat, fully-specified action union. Every action is atomic & enumerable. */
 export type Action =
+  // Setup: keep one of the two Secret Missions you were dealt (the other is discarded).
+  | { type: 'chooseMission'; missionId: string }
   // Activate a die for its face action. Sub-parameters fully specify the choice.
   | { type: 'activateMove'; dieId: number; shipIdx: number; dest: ShipLocation }
   | { type: 'activateAcquire'; dieId: number; resource: ResourceType }

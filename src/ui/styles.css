@@ -292,3 +292,9 @@ button.primary:disabled { opacity: .4; cursor: not-allowed; }
 .gameover { text-align: right; }
 .gameover strong { color: var(--gold); font-size: 1.1rem; }
 .gameover ul { list-style: none; padding: 0; margin: .3rem 0 0; font-size: .8rem; }
+
+/* Setup: pick one of your two dealt Secret Missions. */
+.mission-picks { display: flex; flex-direction: column; gap: .5rem; }
+.act-btn.mission-pick { border-color: #ffcc4466; background: #ffcc4411; line-height: 1.35; }
+.act-btn.mission-pick:hover { background: #ffcc4426; }
+.act-btn.mission-pick strong { color: var(--gold); }

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   createInitialState,
+  missionChooser,
   tegAdapter,
   chooseAction,
   computeWinners,
@@ -8,11 +9,19 @@ import {
 } from '../src/engine/index.js';
 import { planetOptions, PLANET_EFFECTS } from '../src/engine/planetEffects.js';
 
+/** Finish setup: every player keeps the first of their two dealt Secret Missions. */
+function draft(s: GameState): GameState {
+  for (let actor = missionChooser(s); actor; actor = missionChooser(s)) {
+    s = tegAdapter.applyAction(s, tegAdapter.legalActions(s, actor)[0], actor);
+  }
+  return s;
+}
+
 function newGame(seed = 42): GameState {
-  return createInitialState({
+  return draft(createInitialState({
     seats: [{ name: 'Alice' }, { name: 'Bob' }],
     seed,
-  });
+  }));
 }
 
 describe('setup', () => {
@@ -62,6 +71,74 @@ describe('legal actions and turn flow', () => {
     const s2 = tegAdapter.applyAction(s, { type: 'endTurn' }, first);
     expect(s2.turn.active).not.toBe(first);
     expect(s2.turn.dice.length).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe('secret mission choice (setup step 8)', () => {
+  const fresh = () => createInitialState({ seats: [{ name: 'Alice' }, { name: 'Bob' }, { name: 'Cy' }], seed: 11 });
+
+  it('deals two different missions to each player and none overlap', () => {
+    const s = fresh();
+    const ids = s.players.flatMap((p) => p.missionOptions!.map((m) => m.id));
+    expect(ids).toHaveLength(6);
+    expect(new Set(ids).size).toBe(6);
+    expect(s.players.every((p) => p.mission === undefined)).toBe(true);
+  });
+
+  it('holds the first roll until everyone has chosen, in seating order', () => {
+    let s = fresh();
+    expect(s.turn.dice).toHaveLength(0);
+    expect(tegAdapter.currentActor(s)).toBe('p1');
+    expect(tegAdapter.legalActions(s, 'p2')).toHaveLength(0);
+    const acts = tegAdapter.legalActions(s, 'p1');
+    expect(acts.map((a) => a.type)).toEqual(['chooseMission', 'chooseMission']);
+    // An ordinary action is ignored while missions are being chosen.
+    expect(tegAdapter.applyAction(s, { type: 'endTurn' }, 'p1').turn.active).toBe('p1');
+    const second = s.players[0].missionOptions![1];
+    s = tegAdapter.applyAction(s, { type: 'chooseMission', missionId: second.id }, 'p1');
+    expect(s.players[0].mission).toEqual(second);
+    expect(s.players[0].missionOptions).toBeUndefined();
+    expect(tegAdapter.currentActor(s)).toBe('p2');
+    expect(s.turn.dice).toHaveLength(0);
+    s = tegAdapter.applyAction(s, tegAdapter.legalActions(s, 'p2')[0], 'p2');
+    s = tegAdapter.applyAction(s, tegAdapter.legalActions(s, 'p3')[0], 'p3');
+    expect(missionChooser(s)).toBeNull();
+    expect(tegAdapter.currentActor(s)).toBe('p1');
+    expect(s.turn.dice).toHaveLength(4);
+  });
+
+  it('rejects a mission the player was not dealt', () => {
+    const s = fresh();
+    const theirs = s.players[1].missionOptions![0].id;
+    const after = tegAdapter.applyAction(s, { type: 'chooseMission', missionId: theirs }, 'p1');
+    expect(after.players[0].mission).toBeUndefined();
+  });
+
+  it('never shows or logs another player\'s options or pick', () => {
+    let s = fresh();
+    const view = tegAdapter.viewFor(s, 'p1');
+    expect(view.players[0].missionOptions).toHaveLength(2);
+    expect(view.players[1].missionOptions).toEqual([]);
+    expect(missionChooser(view)).toBe('p1');
+    s = tegAdapter.applyAction(s, tegAdapter.legalActions(s, 'p1')[0], 'p1');
+    expect(JSON.stringify(s.log)).not.toContain(s.players[0].mission!.name);
+    expect(tegAdapter.viewFor(s, 'p2').players[0].mission?.id).toBe('hidden');
+  });
+
+  it('AI seats pick a mission and the game proceeds', () => {
+    let s = fresh();
+    for (let i = 0; i < 3; i++) {
+      const actor = tegAdapter.currentActor(s)!;
+      s = tegAdapter.applyAction(s, chooseAction(s, actor, 5), actor);
+    }
+    expect(s.players.every((p) => p.mission)).toBe(true);
+    expect(s.turn.dice).toHaveLength(4);
+  });
+
+  it('solo games skip the choice and roll immediately', () => {
+    const s = createInitialState({ seats: [{ name: 'You' }, { name: 'Rogue', isRogue: true }], seed: 3 });
+    expect(missionChooser(s)).toBeNull();
+    expect(s.turn.dice.length).toBeGreaterThan(0);
   });
 });
 
@@ -316,7 +393,7 @@ describe('regress never knocks a ship off the orbit track', () => {
 
 describe('regress/reroll planets prompt for their targets', () => {
   it('BRUMBAUGH (cp40) prompts for which two enemy ships to regress', () => {
-    let s = createInitialState({ seats: [{ name: 'A' }, { name: 'B' }, { name: 'C' }], seed: 4 });
+    let s = draft(createInitialState({ seats: [{ name: 'A' }, { name: 'B' }, { name: 'C' }], seed: 4 }));
     const p = s.players[0]; p.energy = 5;
     s.players[1].ships[0] = { kind: 'orbit', planetId: s.centerRow[1], level: 2 };
     s.players[2].ships[0] = { kind: 'orbit', planetId: s.centerRow[2], level: 1 };
@@ -426,7 +503,7 @@ describe('AI follow decisions', () => {
 
 describe('NAGATO (cp21) moves two ships', () => {
   it('pays 1 culture, prompts for two moves, and interleaves a landed surface choice', () => {
-    let s = createInitialState({ seats: [{ name: 'A' }, { name: 'B' }], seed: 6 });
+    let s = draft(createInitialState({ seats: [{ name: 'A' }, { name: 'B' }], seed: 6 }));
     const p = s.players[0];
     p.culture = 3;
     s.centerRow[0] = 'cp14'; // SHOUHUA (surface action) for the chaining test
@@ -452,7 +529,7 @@ describe('NAGATO (cp21) moves two ships', () => {
   });
 
   it('is once per turn and needs 1 culture', () => {
-    let s = createInitialState({ seats: [{ name: 'A' }, { name: 'B' }], seed: 6 });
+    let s = draft(createInitialState({ seats: [{ name: 'A' }, { name: 'B' }], seed: 6 }));
     const p = s.players[0];
     p.culture = 0;
     s.centerRow[0] = 'cp21';
@@ -486,7 +563,7 @@ describe('PIEDES (cp23) can repeat a move die', () => {
 
 describe('following a move onto a surface still prompts for the planet action', () => {
   it('opens a pendingChoice for the follower, then resumes the follow queue', () => {
-    let s = createInitialState({ seats: [{ name: 'A' }, { name: 'B' }, { name: 'C' }], seed: 2 });
+    let s = draft(createInitialState({ seats: [{ name: 'A' }, { name: 'B' }, { name: 'C' }], seed: 2 }));
     const f1 = s.players[1], f2 = s.players[2];
     s.centerRow[0] = 'cp14'; // SHOUHUA: "Advance a ship +1"
     f1.ships[0] = { kind: 'galaxy' };

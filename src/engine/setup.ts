@@ -77,9 +77,10 @@ export function createInitialState(opts: SetupOptions): GameState {
   const soloMode = players.some((p) => p.isRogue);
   if (!soloMode) {
     const missionDeck = rng.shuffle(MISSIONS);
+    // Rulebook setup step 8: deal two to each player; each keeps one and discards
+    // the other. The choice is made through `chooseMission` before the first roll.
     players.forEach((p, i) => {
-      // Each player looks at two and keeps one; we just assign one deterministically.
-      p.mission = missionDeck[i % missionDeck.length];
+      p.missionOptions = [missionDeck[2 * i], missionDeck[2 * i + 1]];
     });
   }
 
@@ -121,9 +122,19 @@ export function createInitialState(opts: SetupOptions): GameState {
     followEnabled: opts.followEnabled ?? true,
   };
 
-  // Roll the first player's dice.
-  rollForActive(state);
+  // Roll the first player's dice — unless Secret Missions are still being chosen,
+  // in which case the first roll happens once the last player has picked.
+  if (!missionChooser(state)) rollForActive(state);
   return state;
+}
+
+/** The player who must pick their Secret Mission next (seating order), or null
+ *  once everyone has chosen. Works on redacted views too. */
+export function missionChooser(state: GameState): string | null {
+  for (const id of state.order) {
+    if (state.players.find((p) => p.id === id)?.missionOptions) return id;
+  }
+  return null;
 }
 
 /** Reconstruct the rng, run `fn`, persist the new rng state. */

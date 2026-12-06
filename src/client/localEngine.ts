@@ -109,6 +109,7 @@ export class LocalEngine {
   private revealedInfo(before: GameState, after: GameState): boolean {
     return (
       after.rngState !== before.rngState ||
+      after.players.some((p, i) => !!p.missionOptions !== !!before.players[i]?.missionOptions) ||
       after.turn.active !== before.turn.active ||
       JSON.stringify(after.centerRow) !== JSON.stringify(before.centerRow)
     );

@@ -9,7 +9,7 @@ import type {
   PlayerState,
   ShipLocation,
 } from './types.js';
-import { SCHEMA_VERSION, logEvent, rollForActive, withRng } from './setup.js';
+import { SCHEMA_VERSION, logEvent, missionChooser, rollForActive, withRng } from './setup.js';
 import {
   acquireFromGalaxy,
   activePlayer,
@@ -294,6 +294,9 @@ export const tegAdapter: GameAdapter<GameState, Action, string> = {
 
   currentActor(state) {
     if (state.phase === 'gameOver') return null;
+    // Setup: Secret Missions are chosen (in seating order) before the first roll.
+    const chooser = missionChooser(state);
+    if (chooser) return chooser;
     const pc = state.turn.pendingChoice;
     if (pc) return pc.player;
     // NAGATO moves owed — but a surface-landing pendingChoice (above) resolves first.
@@ -307,6 +310,10 @@ export const tegAdapter: GameAdapter<GameState, Action, string> = {
   legalActions(state, actor) {
     if (state.phase === 'gameOver') return [];
     if (this.currentActor(state) !== actor) return [];
+
+    if (missionChooser(state) === actor) {
+      return (player(state, actor).missionOptions ?? []).map((m) => ({ type: 'chooseMission' as const, missionId: m.id }));
+    }
 
     const pc = state.turn.pendingChoice;
     if (pc && pc.player === actor) {
@@ -418,6 +425,8 @@ export const tegAdapter: GameAdapter<GameState, Action, string> = {
       if (p.id !== viewer && p.mission) {
         p.mission = { id: 'hidden', name: 'Secret Mission', objective: 'Hidden until end of game', bonusVp: 0 };
       }
+      // Still choosing: others learn only THAT you are choosing, not between what.
+      if (p.id !== viewer && p.missionOptions) p.missionOptions = [];
     }
     return v;
   },
@@ -452,7 +461,23 @@ function applyMut(state: GameState, action: Action, actor: string): void {
 
   const p = player(state, actor);
 
+  // Setup: nothing else can happen until every player has kept a Secret Mission.
+  const chooser = missionChooser(state);
+  if (chooser) {
+    if (action.type !== 'chooseMission' || chooser !== actor) return;
+    const pick = p.missionOptions?.find((m) => m.id === action.missionId);
+    if (!pick) return;
+    p.mission = pick;
+    delete p.missionOptions;
+    // Deliberately no payload: the log is public and the mission is secret.
+    logEvent(state, 'mission.choose', `${p.name} chose a Secret Mission`, undefined, p.id);
+    if (!missionChooser(state)) rollForActive(state);
+    return;
+  }
+
   switch (action.type) {
+    case 'chooseMission':
+      break; // only valid during setup (handled above)
     case 'activateMove': {
       const d = liveDie(state, action.dieId);
       if (!d || d.face !== 'move') break;
